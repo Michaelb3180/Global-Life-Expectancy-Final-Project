@@ -61,6 +61,7 @@ The findings highlight the importance of considering economic development, healt
 The results demonstrate predictive relationships rather than causal relationships.
 
 
+
 ## Project Resources
 
 - [R Markdown Source Code](global_life_expectancy.Rmd)
@@ -68,6 +69,7 @@ The results demonstrate predictive relationships rather than causal relationship
 - [Interactive Cloud Environment (Posit Cloud)](https://posit.cloud/content/13517593)
 - Tutorial Video: Coming soon
 - Presentation Video: Coming soon
+
 
 ## Data Source
 
