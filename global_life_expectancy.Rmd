@@ -1,0 +1,614 @@
+
+---
+title: "Predicting Global Life Expectancy: The Role of Economic Development and Healthcare"
+author: "Michael Barrera-Hernandez"
+date: "2026-12-06"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+# 1. Business Understanding
+
+Life expectancy is an important indicator of a country's overall health and socioeconomic development. However, significant disparities in life expectancy continue to exist across countries. Understanding the factors associated with these disparities can help governments and international organizations identify areas that may require greater investment.
+
+## Research Question
+
+To what extent can economic, healthcare, and social development indicators predict life expectancy across countries?
+
+## Project Objective
+
+This project uses data from the World Bank's World Development Indicators to examine the relationship between life expectancy and five socioeconomic indicators. Multiple linear regression and random forest models will be used to predict life expectancy and evaluate which factors are the strongest predictors.
+
+# 2. Data Understanding
+
+## 2.1 Loading Libraries
+
+```{r libraries}
+library(WDI)
+library(tidyverse)
+library(caret)
+library(randomForest)
+library(corrplot)
+```
+
+## 2.2 Data Collection
+
+The data used in this project comes from the World Bank's World Development Indicators (WDI). The dataset contains annual country-level observations from 2010 to 2023.
+
+The data is automatically retrieved using the World Bank API through the WDI package in R.
+
+```{r download-data}
+life_data <- WDI(
+  country = "all",
+  indicator = c(
+    life_expectancy = "SP.DYN.LE00.IN",
+    gdp_per_capita = "NY.GDP.PCAP.KD",
+    health_expenditure = "SH.XPD.CHEX.PC.CD",
+    education = "SE.SEC.ENRR",
+    sanitation = "SH.STA.BASS.ZS",
+    drinking_water = "SH.H2O.BASW.ZS"
+  ),
+  start = 2010,
+  end = 2023,
+  extra = TRUE
+)
+
+head(life_data)
+```
+Data Source: [World Bank World Development Indicators](https://databank.worldbank.org/source/world-development-indicators)
+
+
+## 2.3 Initial Data Exploration
+
+```{r explore-data}
+# Dimensions of the dataset
+dim(life_data)
+
+# Variable names
+names(life_data)
+
+# Structure of the dataset
+str(life_data)
+
+# Summary statistics
+summary(life_data)
+
+# Missing values
+colSums(is.na(life_data))
+```
+
+
+
+
+# 3. Data Preparation
+
+Before conducting our analysis, the dataset must be cleaned and prepared for machine learning. The original dataset contains 3,724 observations and 18 variables. However, it includes regional and global aggregates, unnecessary variables, and missing values.
+
+## 3.1 Removing Aggregates and Selecting Variables
+
+Since this project focuses on individual countries and territories, regional and global aggregates are removed. Only variables relevant to the research question and analysis are retained.
+
+```{r select-data}
+country_data <- life_data %>%
+  filter(region != "Aggregates", !is.na(region)) %>%
+  select(country, iso3c, year, region, income,
+         life_expectancy, gdp_per_capita,
+         health_expenditure, education,
+         sanitation, drinking_water) %>%
+  arrange(country, year)
+
+# Dimensions after removing aggregates
+dim(country_data)
+
+# Number of countries and territories
+n_distinct(country_data$country)
+
+# Preview the dataset
+head(country_data)
+```
+
+## 3.2 Checking for Duplicate Observations
+
+Each observation should represent a unique country in a specific year.
+
+```{r check-duplicates}
+duplicates <- country_data %>%
+  count(country, year) %>%
+  filter(n > 1)
+
+# Number of duplicated country-year combinations
+nrow(duplicates)
+
+# Remove duplicate country-year observations
+country_data <- country_data %>%
+  distinct(country, year, .keep_all = TRUE)
+```
+
+## 3.3 Examining Missing Values
+
+Missing values may affect the performance of machine learning models. Therefore, the number and percentage of missing observations are examined before further analysis.
+
+```{r missing-values}
+missing_summary <- data.frame(
+  Variable = names(country_data),
+  Missing = colSums(is.na(country_data)),
+  Percentage = round(
+    colMeans(is.na(country_data)) * 100, 2
+  )
+)
+
+print(missing_summary)
+```
+
+## 3.4 Handling Missing Values
+
+For the initial analysis, observations with missing values in the target variable or any of the five predictors are removed. This ensures that the models are trained and evaluated using complete observations.
+
+```{r clean-data}
+clean_data <- country_data %>%
+  drop_na(life_expectancy,
+          gdp_per_capita,
+          health_expenditure,
+          education,
+          sanitation,
+          drinking_water)
+
+# Final dataset dimensions
+dim(clean_data)
+
+# Number of remaining countries and territories
+n_distinct(clean_data$country)
+
+# Number of observations removed
+nrow(country_data) - nrow(clean_data)
+
+# Percentage of observations retained
+round(nrow(clean_data) / nrow(country_data) * 100, 2)
+
+# Check remaining missing values
+colSums(is.na(clean_data))
+```
+
+## 3.5 Summary Statistics of the Cleaned Dataset
+
+```{r clean-summary}
+summary(clean_data)
+```
+
+
+After removing regional and global aggregates, the dataset contained 3,038 observations across 217 countries and territories. No duplicate country-year observations were identified. Secondary school enrollment had the highest percentage of missing values (32.59%), followed by healthcare expenditure (11.95%). After removing observations with missing values, the final dataset consisted of 1,879 observations across 182 countries and territories, retaining approximately 61.85% of the individual country-year observations.
+
+Although removing missing values allows us to conduct our analysis using complete observations, it presents a limitation because countries with less comprehensive data reporting may be underrepresented in the final dataset.
+
+
+
+
+# 4. Exploratory Data Analysis
+
+Exploratory data analysis (EDA) is conducted to identify patterns, distributions, and relationships between life expectancy and the selected socioeconomic indicators. These findings will help inform the machine learning stage of the project.
+
+## 4.1 Distribution of Life Expectancy
+
+```{r life-distribution}
+ggplot(clean_data, aes(x = life_expectancy)) +
+  geom_histogram(
+    bins = 30,
+    fill = "steelblue",
+    color = "white"
+  ) +
+  labs(
+    title = "Distribution of Global Life Expectancy",
+    x = "Life Expectancy (Years)",
+    y = "Number of Observations"
+  ) +
+  theme_minimal()
+```
+The distribution of life expectancy is negatively skewed, with most observations falling between 70 and 83 years. The average life expectancy across the country-year observations is approximately 73.12 years. However, some observations have life expectancies below 50 years, highlighting substantial disparities across countries.
+
+
+
+
+## 4.2 Life Expectancy by Income Group
+
+```{r income-boxplot}
+ggplot(clean_data,
+       aes(x = factor(income,
+                      levels = c("Low income",
+                                 "Lower middle income",
+                                 "Upper middle income",
+                                 "High income")),
+           y = life_expectancy,
+           fill = income)) +
+  geom_boxplot() +
+  labs(
+    title = "Life Expectancy by Income Group",
+    x = "Income Group",
+    y = "Life Expectancy (Years)"
+  ) +
+  theme_minimal() +
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(angle = 15, hjust = 1)
+  )
+```
+There is a clear positive relationship between income classification and life expectancy. High-income countries have a median life expectancy of approximately 81 years, compared to approximately 60 years among low-income countries. However, the presence of outliers across income groups suggests that economic development alone does not explain differences in life expectancy.
+
+
+## 4.3 GDP per Capita and Life Expectancy
+
+```{r gdp-life}
+ggplot(clean_data,
+       aes(x = gdp_per_capita,
+           y = life_expectancy)) +
+  geom_point(alpha = 0.4, color = "steelblue") +
+  geom_smooth(method = "loess", color = "darkred") +
+  scale_x_log10(labels = scales::label_dollar()) +
+  labs(
+    title = "GDP per Capita and Life Expectancy",
+    x = "GDP per Capita (Log Scale)",
+    y = "Life Expectancy (Years)"
+  ) +
+  theme_minimal()
+```
+GDP per capita demonstrates a positive but nonlinear relationship with life expectancy. Higher levels of GDP per capita are generally associated with longer life expectancy. However, the relationship begins to flatten at higher income levels, suggesting diminishing returns to economic development.
+
+
+
+
+## 4.4 Healthcare Expenditure and Life Expectancy
+
+```{r health-life}
+ggplot(clean_data,
+       aes(x = health_expenditure,
+           y = life_expectancy)) +
+  geom_point(alpha = 0.4, color = "steelblue") +
+  geom_smooth(method = "loess", color = "darkred") +
+  scale_x_log10(labels = scales::label_dollar()) +
+  labs(
+    title = "Healthcare Expenditure and Life Expectancy",
+    x = "Healthcare Expenditure per Capita (Log Scale)",
+    y = "Life Expectancy (Years)"
+  ) +
+  theme_minimal()
+```
+Countries with higher healthcare expenditure per capita generally have higher life expectancy. Similar to GDP per capita, the relationship begins to flatten at higher expenditure levels. Additionally, countries with similar levels of healthcare expenditure can experience different health outcomes, suggesting that other factors may also play an important role.
+
+
+
+
+## 4.5 Social Development and Life Expectancy
+
+```{r social-development}
+social_data <- clean_data %>%
+  pivot_longer(
+    cols = c(education, sanitation, drinking_water),
+    names_to = "indicator",
+    values_to = "percentage"
+  ) %>%
+  mutate(indicator = recode(
+    indicator,
+    education = "Secondary School Enrollment",
+    sanitation = "Sanitation Access",
+    drinking_water = "Drinking Water Access"
+  ))
+
+ggplot(social_data,
+       aes(x = percentage, y = life_expectancy)) +
+  geom_point(alpha = 0.3, color = "steelblue") +
+  geom_smooth(method = "loess", color = "darkred") +
+  facet_wrap(~indicator, scales = "free_x") +
+  labs(
+    title = "Social Development and Life Expectancy",
+    x = "Percentage (%)",
+    y = "Life Expectancy (Years)"
+  ) +
+  theme_minimal()
+```
+All three social development indicators demonstrate generally positive relationships with life expectancy. Countries with greater access to drinking water, sanitation services, and secondary education tend to have longer life expectancies. These relationships suggest that access to basic services and educational opportunities may be important predictors of population health.
+
+
+
+
+## 4.6 Correlation Analysis
+
+```{r correlation}
+correlation_data <- clean_data %>%
+  select(life_expectancy,
+         gdp_per_capita,
+         health_expenditure,
+         education,
+         sanitation,
+         drinking_water)
+
+correlation_matrix <- cor(correlation_data)
+
+round(correlation_matrix, 2)
+
+corrplot(
+  correlation_matrix,
+  method = "color",
+  type = "upper",
+  addCoef.col = "black",
+  tl.col = "black",
+  tl.srt = 45,
+  number.cex = 0.8
+)
+```
+All five explanatory variables are positively correlated with life expectancy. Sanitation access demonstrates the strongest correlation (0.85), followed by drinking water access (0.79) and secondary school enrollment (0.76). Interestingly, these social development indicators demonstrate stronger correlations with life expectancy than GDP per capita (0.65) and healthcare expenditure (0.61).
+
+However, several explanatory variables are also strongly correlated with one another, particularly GDP per capita and healthcare expenditure (0.90), as well as sanitation and drinking water access (0.89). This indicates potential multicollinearity, which may affect the interpretation of individual coefficients in the multiple linear regression model.
+
+
+
+# 5. Modeling and Evaluation
+
+The objective of this stage is to develop machine learning models that predict life expectancy using economic, healthcare, and social development indicators.
+
+Since life expectancy is a continuous numerical variable, this project uses supervised regression models. Multiple linear regression and random forest regression are selected to compare traditional linear modeling with a more flexible machine learning approach.
+
+## 5.1 Training and Testing Data
+
+The dataset is divided into training and testing sets. Approximately 80% of countries are used for training, while the remaining 20% are used for testing.
+
+The split is performed at the country level to prevent observations from the same country from appearing in both datasets.
+
+```{r train-test-split}
+# Set seed for reproducibility
+set.seed(123)
+
+# Identify unique countries
+countries <- unique(clean_data$country)
+
+# Randomly select 80% of countries for training
+training_countries <- sample(
+  countries,
+  size = floor(0.8 * length(countries))
+)
+
+# Create training dataset
+train_data <- clean_data %>%
+  filter(country %in% training_countries)
+
+# Create testing dataset
+test_data <- clean_data %>%
+  filter(!country %in% training_countries)
+
+# Training observations
+nrow(train_data)
+
+# Testing observations
+nrow(test_data)
+
+# Number of countries in each dataset
+n_distinct(train_data$country)
+n_distinct(test_data$country)
+
+# Verify that there is no country overlap
+length(intersect(train_data$country,
+                 test_data$country))
+```
+The training dataset consisted of 1,516 observations across 145 countries and territories, while the testing dataset consisted of 363 observations across 37 countries and territories. There was no overlap between the countries included in the training and testing datasets, allowing the models to be evaluated on their ability to predict life expectancy in previously unseen countries.
+
+
+
+
+## 5.2 Multiple Linear Regression
+
+Multiple linear regression is used as the baseline model. GDP per capita and healthcare expenditure are logarithmically transformed because their distributions are highly skewed and their relationships with life expectancy are nonlinear.
+
+```{r linear-regression}
+linear_model <- lm(
+  life_expectancy ~ log(gdp_per_capita) +
+    log(health_expenditure) +
+    education +
+    sanitation +
+    drinking_water,
+  data = train_data
+)
+
+summary(linear_model)
+
+# Generate predictions
+linear_predictions <- predict(
+  linear_model,
+  newdata = test_data
+)
+```
+The multiple linear regression model explained approximately 81.71% of the variation in life expectancy within the training dataset. GDP per capita, healthcare expenditure, and sanitation demonstrated statistically significant positive associations with life expectancy using conventional regression standard errors. In particular, a 10-percentage-point increase in sanitation access was associated with approximately 1.42 additional years of life expectancy, holding the other variables constant. However, secondary school enrollment and drinking water access were not statistically significant after controlling for the other indicators. These findings should be interpreted cautiously due to potential multicollinearity and repeated observations of countries.
+
+
+
+
+## 5.3 Random Forest Regression
+
+Random forest regression combines multiple decision trees to generate predictions. Unlike traditional linear regression, random forest can capture complex nonlinear relationships and interactions between explanatory variables.
+
+```{r random-forest}
+set.seed(123)
+
+rf_model <- randomForest(
+  life_expectancy ~ gdp_per_capita +
+    health_expenditure +
+    education +
+    sanitation +
+    drinking_water,
+  data = train_data,
+  ntree = 500,
+  importance = TRUE
+)
+
+print(rf_model)
+
+# Generate predictions
+rf_predictions <- predict(
+  rf_model,
+  newdata = test_data
+)
+```
+The random forest regression model was constructed using 500 decision trees. The model reported approximately 95% of variation explained using out-of-bag estimates within the training dataset. However, because these estimates may include observations from countries already encountered by individual trees, performance on the independent testing dataset provides a more appropriate assessment of the model's ability to generalize to previously unseen countries.
+
+
+
+
+## 5.4 Model Evaluation
+
+The models are evaluated using three performance metrics:
+
+- Root Mean Squared Error (RMSE): Measures prediction error while placing greater weight on larger errors.
+- Mean Absolute Error (MAE): Measures the average absolute difference between predicted and actual life expectancy.
+- R-squared: Measures predictive performance relative to predicting the testing dataset's mean.
+
+Lower RMSE and MAE values indicate better predictive performance, while higher R-squared values indicate better model performance.
+
+```{r model-evaluation}
+evaluate_model <- function(actual, predicted) {
+  data.frame(
+    RMSE = sqrt(mean((actual - predicted)^2)),
+    MAE = mean(abs(actual - predicted)),
+    R_squared = 1 -
+      sum((actual - predicted)^2) /
+      sum((actual - mean(actual))^2)
+  )
+}
+
+linear_results <- evaluate_model(
+  test_data$life_expectancy,
+  linear_predictions
+)
+
+rf_results <- evaluate_model(
+  test_data$life_expectancy,
+  rf_predictions
+)
+
+model_results <- bind_rows(
+  "Linear Regression" = linear_results,
+  "Random Forest" = rf_results,
+  .id = "Model"
+)
+
+model_results %>%
+  mutate(across(where(is.numeric),
+                ~round(.x, 3)))
+```
+Both models demonstrated relatively strong predictive performance. However, multiple linear regression slightly outperformed random forest regression across all three evaluation metrics. The linear regression model achieved an RMSE of 3.237 years, an MAE of 2.429 years, and an R-squared of 0.790. In comparison, the random forest model achieved an RMSE of 3.389 years, an MAE of 2.492 years, and an R-squared of 0.769. These findings suggest that a simpler statistical model can perform as well as, or slightly better than, a more complex machine learning model in this particular analysis.
+
+
+
+
+
+## 5.5 Actual vs. Predicted Life Expectancy
+
+```{r prediction-plot}
+prediction_data <- bind_rows(
+  data.frame(
+    Actual = test_data$life_expectancy,
+    Predicted = linear_predictions,
+    Model = "Linear Regression"
+  ),
+  data.frame(
+    Actual = test_data$life_expectancy,
+    Predicted = rf_predictions,
+    Model = "Random Forest"
+  )
+)
+
+ggplot(prediction_data,
+       aes(x = Actual, y = Predicted)) +
+  geom_point(alpha = 0.4, color = "steelblue") +
+  geom_abline(
+    slope = 1,
+    intercept = 0,
+    color = "darkred",
+    linetype = "dashed"
+  ) +
+  facet_wrap(~Model) +
+  coord_equal() +
+  labs(
+    title = "Actual vs. Predicted Life Expectancy",
+    x = "Actual Life Expectancy (Years)",
+    y = "Predicted Life Expectancy (Years)"
+  ) +
+  theme_minimal()
+```
+Both models demonstrate a generally strong relationship between actual and predicted life expectancy, with many observations located near the diagonal reference line. However, both models appear to overestimate life expectancy for some observations with particularly low actual life expectancy. This suggests that additional factors not included in the models may help explain particularly poor health outcomes.
+
+
+
+
+
+## 5.6 Random Forest Variable Importance
+
+Variable importance is examined to determine which indicators contribute most to the predictive performance of the random forest model.
+
+```{r variable-importance}
+importance_values <- importance(rf_model)
+
+print(importance_values)
+
+varImpPlot(
+  rf_model,
+  type = 1,
+  main = "Random Forest Variable Importance"
+)
+```
+Healthcare expenditure demonstrated the highest permutation importance score within the random forest model, followed by secondary school enrollment, sanitation, GDP per capita, and drinking water access. Interestingly, these findings differ from the initial correlation analysis, in which sanitation demonstrated the strongest direct relationship with life expectancy. This highlights the distinction between bivariate correlations and the contribution of individual variables to a multivariable predictive model.
+
+
+
+
+# 6. Discussion
+
+The findings suggest that economic, healthcare, and social development indicators can be used to predict life expectancy across countries with relatively strong accuracy. Although all five indicators demonstrated positive correlations with life expectancy, sanitation, drinking water access, and secondary school enrollment demonstrated stronger direct correlations than GDP per capita and healthcare expenditure.
+
+However, the machine learning results provided additional insights. Healthcare expenditure demonstrated the highest variable importance within the random forest model, while sanitation and GDP per capita demonstrated strong conditional associations in the multiple linear regression model. These findings suggest that understanding disparities in life expectancy requires consideration of multiple dimensions of development rather than economic growth alone.
+
+Interestingly, multiple linear regression slightly outperformed random forest regression when evaluated on previously unseen countries. This demonstrates that more complex machine learning models do not necessarily produce better predictions.
+
+## 6.1 Policy Recommendations
+
+Based on these findings, governments and international development organizations should consider the following recommendations:
+
+- Prioritize expanding access to basic sanitation services, particularly in underserved communities.
+- Evaluate healthcare investments alongside their accessibility, efficiency, and outcomes.
+- Adopt a multidimensional approach to development that considers economic growth, education, healthcare, and access to basic services.
+- Improve national data collection and reporting to support more representative assessments of global health disparities.
+
+These recommendations represent areas for further investigation and policy consideration rather than proven causal interventions.
+
+## 6.2 Limitations
+
+Although the models demonstrated relatively strong predictive performance, several limitations should be acknowledged. First, approximately 38.15% of individual country-year observations were removed due to missing values, potentially resulting in the underrepresentation of countries with limited data reporting.
+
+Second, several explanatory variables were strongly correlated with one another, introducing potential multicollinearity. The presence of repeated country-level observations also limits the interpretation of conventional regression significance tests.
+
+Third, healthcare expenditure was measured in current US dollars, which may be influenced by inflation and exchange rate differences across countries and years.
+
+Additionally, other factors that may influence life expectancy, such as political instability, armed conflict, nutritional conditions, and healthcare quality, were not included in the analysis.
+
+Finally, the findings demonstrate statistical associations and predictive relationships rather than causal relationships. Further research would be necessary to establish whether changes in individual indicators directly influence life expectancy.
+
+# 7. Conclusion
+
+This project applied the data science process to investigate the relationship between life expectancy and economic, healthcare, and social development indicators using World Bank data from 2010 to 2023.
+
+After data preparation, the final dataset consisted of 1,879 observations across 182 countries and territories. Exploratory data analysis revealed positive relationships between life expectancy and all five selected predictors, with sanitation demonstrating the strongest direct correlation.
+
+Multiple linear regression and random forest regression were trained and evaluated to determine their ability to predict life expectancy. The linear regression model achieved the strongest testing performance, with an R-squared of 0.790 and an average absolute prediction error of approximately 2.43 years.
+
+Overall, the findings highlight the importance of considering multiple dimensions of development when examining global disparities in life expectancy. Economic development alone does not provide a complete explanation of differences in population health, emphasizing the importance of healthcare investment and access to basic services.
+
+
+
+
+# 8. Reproducibility
+
+The analysis uses a fixed random seed to support reproducibility. The World Bank database is periodically updated, so future downloads may produce slightly different results.
+
+```{r session-info}
+sessionInfo()
+```
+
