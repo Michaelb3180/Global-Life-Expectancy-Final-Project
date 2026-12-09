@@ -54,6 +54,30 @@ To what extent can economic, healthcare, and social development indicators predi
 | Linear Regression | 3.237 | 2.429 | 0.790 |
 | Random Forest | 3.389 | 2.492 | 0.769 |
 
+
+
+## Key Visualizations
+
+### Correlation Analysis
+
+![Correlation Matrix](./Correlation.png)
+
+Sanitation access demonstrated the strongest correlation with life expectancy (0.85), followed by drinking water access (0.79) and secondary school enrollment (0.76).
+
+### Actual vs. Predicted Life Expectancy
+
+![Model Predictions](./Predictions.png)
+
+Multiple linear regression slightly outperformed random forest regression when predicting life expectancy in previously unseen countries.
+
+### Random Forest Variable Importance
+
+![Variable Importance](./variable_importance.png)
+
+Healthcare expenditure demonstrated the highest permutation importance within the random forest model, followed by education and sanitation access.
+
+
+
 ## Policy Implications
 
 The findings highlight the importance of considering economic development, healthcare investment, education, and access to basic services when addressing global disparities in life expectancy.
