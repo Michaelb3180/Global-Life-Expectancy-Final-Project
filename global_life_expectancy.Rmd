@@ -9,6 +9,19 @@ output: html_document
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
 ```
+## Research Background
+
+Existing research suggests that economic development alone does not fully explain disparities in life expectancy across countries. Lutz and Kebede (2018) examined the relationship between income, education, and life expectancy, finding that educational attainment may be a better predictor of life expectancy than GDP per capita alone. This supports the inclusion of both economic and educational indicators in this project, although our analysis measures education through secondary school enrollment rather than years of schooling.
+
+Additionally, a 2023 longitudinal study of 36 OECD countries highlighted the importance of healthcare expenditure and healthcare resources in explaining differences in life expectancy. The World Health Organization (2023) also identified inadequate access to drinking water and sanitation as contributors to preventable diseases and mortality.
+
+Together, these studies provide a foundation for examining life expectancy through multiple dimensions of development rather than focusing solely on economic growth.
+
+## Research Expectations
+
+Based on the existing literature, higher GDP per capita, healthcare expenditure, secondary school enrollment, sanitation access, and drinking water access are expected to be positively associated with life expectancy. The literature also provides a reason to examine whether social development indicators may be stronger predictors than economic indicators alone.
+
+
 
 # 1. Business Understanding
 
@@ -611,4 +624,21 @@ The analysis uses a fixed random seed to support reproducibility. The World Bank
 ```{r session-info}
 sessionInfo()
 ```
+
+
+
+
+# References
+
+Lutz, W., & Kebede, E. (2018). Education and health: Redrawing the Preston curve. Population and Development Review.
+https://doi.org/10.1111/padr.12141
+
+Determinants of life expectancy at birth: A longitudinal study on OECD countries. (2023). International Journal of Health Economics and Management.
+https://doi.org/10.1007/s10754-022-09338-5
+
+World Health Organization. (2023). Burden of disease attributable to unsafe drinking-water, sanitation and hygiene: 2019 update.
+https://www.who.int/publications/i/item/9789240075610
+
+World Bank. World Development Indicators.
+https://databank.worldbank.org/source/world-development-indicators
 
