@@ -60,11 +60,12 @@ The findings highlight the importance of considering economic development, healt
 
 The results demonstrate predictive relationships rather than causal relationships.
 
+
 ## Project Resources
 
 - [R Markdown Source Code](global_life_expectancy.Rmd)
-- GitHub Pages Website: Coming soon
-- Interactive Cloud Environment: Coming soon
+- [GitHub Pages Website](https://michaelb3180.github.io/Global-Life-Expectancy-Final-Project/)
+- [Interactive Cloud Environment (Posit Cloud)](https://posit.cloud/content/13517593)
 - Tutorial Video: Coming soon
 - Presentation Video: Coming soon
 
